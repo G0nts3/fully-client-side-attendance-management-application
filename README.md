@@ -1,0 +1,1 @@
+# fully-client-side-attendance-management-application
