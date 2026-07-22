@@ -1,0 +1,1283 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GUILD SA — Attendance Register</title>
+<style>
+  /* ============================================================
+     DESIGN SYSTEM — "Manifest"
+     Concept: the closest real object to a live event check-in desk
+     is an arrivals board — so the dashboard IS one: a split-flap
+     display that mechanically flips when a count changes. Everything
+     else is styled as the instrument panel around it: a ledger for
+     the roster, a physical toggle switch, brass + teal + burnt-amber
+     as the signature palette instead of the two AI-cliché looks
+     (cream/serif/terracotta, or black/neon-green).
+
+     Status colour logic still holds from the chromatic-intelligence
+     pass: PRESENT is the only cool hue in the system (teal) so it
+     reads as the "target" state at a glance; PENDING is a warm
+     amber (waiting, not wrong); DANGER is reserved for real failures
+     only. No state relies on colour alone — every one carries an
+     icon and a text label too.
+     ============================================================ */
+  :root {
+    --ink-950: #0B0D10;
+    --ink-900: #12151A;
+    --ink-800: #1A1E24;
+    --ink-750: #20242B;
+    --ink-700: #262B33;
+    --ink-600: #383E48;
+    --ink-500: #545B66;
+
+    --paper: #F4F1E9;
+    --paper-panel: #FFFFFF;
+    --paper-line: #E2DDCF;
+
+    --text: #F1EEE5;
+    --text-muted: #9A9CA3;
+    --text-faint: #62666F;
+
+    --brass: #C99A4C;
+    --brass-strong: #E0B368;
+    --brass-contrast: #1A1206;
+
+    --present: #33D8C0;
+    --present-soft: rgba(51, 216, 192, 0.14);
+    --pending: #E0964C;
+    --pending-soft: rgba(224, 150, 76, 0.14);
+    --danger: #E5645A;
+    --danger-soft: rgba(229, 100, 90, 0.14);
+
+    --board-tile: #1E232B;
+    --board-tile-text: #F1EEE5;
+    --board-hinge: rgba(0,0,0,0.4);
+
+    --font-serif: ui-serif, Georgia, "Iowan Old Style", "Times New Roman", serif;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+
+    --shadow-panel: 0 1px 2px rgba(0,0,0,0.3), 0 12px 32px rgba(0,0,0,0.28);
+    --shadow-soft: 0 1px 2px rgba(0,0,0,0.18);
+
+    --bg: var(--ink-950);
+    --surface: var(--ink-900);
+    --surface-alt: var(--ink-800);
+    --border: var(--ink-700);
+    --border-strong: var(--ink-600);
+    color-scheme: dark;
+  }
+
+  [data-theme="light"] {
+    --bg: var(--paper);
+    --surface: var(--paper-panel);
+    --surface-alt: #FBFAF5;
+    --border: var(--paper-line);
+    --border-strong: #CFC9B7;
+    --text: #211D14;
+    --text-muted: #6B6656;
+    --text-faint: #A29C88;
+
+    --brass: #9A722C;
+    --brass-strong: #7E5B1F;
+    --brass-contrast: #FFFFFF;
+
+    --present: #0E7D6C;
+    --present-soft: rgba(14, 125, 108, 0.10);
+    --pending: #B85A22;
+    --pending-soft: rgba(184, 90, 34, 0.10);
+    --danger: #C43B31;
+    --danger-soft: rgba(196, 59, 49, 0.10);
+
+    --board-tile: #211D14;
+    --board-tile-text: #F4F1E9;
+    --board-hinge: rgba(0,0,0,0.35);
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.45;
+    transition: background 0.25s ease, color 0.25s ease;
+  }
+
+  .visually-hidden {
+    position: absolute; width: 1px; height: 1px;
+    padding: 0; margin: -1px; overflow: hidden;
+    clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+  }
+
+  a, button, input { font-family: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--brass-strong); outline-offset: 2px; }
+
+  .shell { max-width: 1100px; margin: 0 auto; padding: 32px 20px 72px; }
+
+  /* ---------- Header ---------- */
+  .app-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+    padding-bottom: 22px;
+    margin-bottom: 26px;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand-kicker {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--brass);
+    margin: 0 0 10px;
+  }
+  .app-header h1 {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 32px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+  .app-header p {
+    margin: 8px 0 0;
+    color: var(--text-muted);
+    font-size: 14.5px;
+    max-width: 48ch;
+  }
+
+  /* ---------- Toggle switch ---------- */
+  .toggle-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    padding: 4px;
+    flex-shrink: 0;
+    margin-top: 4px;
+  }
+  .toggle-switch-track {
+    position: relative;
+    width: 40px;
+    height: 22px;
+    border-radius: 999px;
+    background: var(--surface-alt);
+    border: 1px solid var(--border-strong);
+    transition: background 0.2s ease;
+  }
+  .toggle-switch-thumb {
+    position: absolute;
+    top: 2px; left: 2px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: var(--text-faint);
+    transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), background 0.2s ease;
+  }
+  .toggle-switch[aria-pressed="true"] .toggle-switch-thumb {
+    transform: translateX(18px);
+    background: var(--brass);
+  }
+  .toggle-switch-label {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    min-width: 38px;
+    text-align: left;
+  }
+
+  /* ---------- Split-flap board ---------- */
+  .board-frame {
+    position: relative;
+    background: linear-gradient(180deg, var(--ink-800), var(--ink-900));
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    padding: 26px 24px 20px;
+    margin-bottom: 20px;
+    box-shadow: var(--shadow-panel);
+  }
+  [data-theme="light"] .board-frame {
+    background: linear-gradient(180deg, #2A241A, #1E1A12);
+  }
+  .board-rivet {
+    position: absolute;
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: var(--border-strong);
+  }
+  .board-rivet--tl { top: 10px; left: 10px; }
+  .board-rivet--tr { top: 10px; right: 10px; }
+  .board-rivet--bl { bottom: 10px; left: 10px; }
+  .board-rivet--br { bottom: 10px; right: 10px; }
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px;
+  }
+  .board-col { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .flap-row { display: flex; gap: 3px; }
+
+  .flap-cell {
+    position: relative;
+    width: 30px;
+    height: 44px;
+    background: var(--board-tile);
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    box-shadow: inset 0 -3px 0 rgba(0,0,0,0.35), inset 0 2px 0 rgba(255,255,255,0.04);
+    perspective: 200px;
+  }
+  .flap-cell::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; top: 50%;
+    height: 1px;
+    background: var(--board-hinge);
+    z-index: 2;
+  }
+  .flap-face {
+    font-family: var(--font-mono);
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--board-tile-text);
+    line-height: 1;
+    transform-style: preserve-3d;
+    backface-visibility: hidden;
+  }
+  .flap-cell.is-flipping .flap-face {
+    animation: flap-flip 320ms cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  @keyframes flap-flip {
+    0%   { transform: rotateX(0deg); }
+    48%  { transform: rotateX(-92deg); }
+    52%  { transform: rotateX(-92deg); }
+    100% { transform: rotateX(0deg); }
+  }
+
+  .board-caption {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #B9B4A4;
+    text-align: center;
+  }
+  .board-col--present .board-caption { color: var(--present); }
+  .board-col--absent .board-caption { color: var(--pending); }
+
+  /* ---------- Panels ---------- */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow-soft);
+    padding: 22px;
+    margin-bottom: 16px;
+  }
+  .panel-title {
+    margin: 0 0 16px;
+    font-family: var(--font-serif);
+    font-size: 17px;
+    font-weight: 500;
+  }
+
+  /* ---------- Add form (manifest entry slip) ---------- */
+  .add-form {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr auto;
+    gap: 14px;
+    align-items: start;
+  }
+  .field { display: flex; flex-direction: column; gap: 7px; }
+  .field label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+  }
+  .field input {
+    background: var(--surface-alt);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 11px 12px;
+    font-size: 14.5px;
+    color: var(--text);
+    transition: border-color 0.15s ease;
+  }
+  .field input:focus-visible { outline-offset: 0; border-color: var(--brass); }
+  .field input.has-error { border-color: var(--danger); background: var(--danger-soft); }
+  .field-error { font-size: 12.5px; color: var(--danger); min-height: 16px; }
+  #student-number-input { font-family: var(--font-mono); letter-spacing: 0.02em; }
+
+  .btn {
+    border: none;
+    border-radius: 8px;
+    padding: 11px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+    transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  }
+  .btn svg { width: 15px; height: 15px; }
+  .btn-primary { background: var(--brass); color: var(--brass-contrast); }
+  .btn-primary:hover { background: var(--brass-strong); }
+  .btn-ghost { background: transparent; border: 1px solid var(--border-strong); color: var(--text); }
+  .btn-ghost:hover { background: var(--surface-alt); }
+  .btn-danger-outline { background: transparent; border: 1px solid var(--danger); color: var(--danger); }
+  .btn-danger-outline:hover { background: var(--danger-soft); }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .btn-sm { padding: 7px 11px; font-size: 12.5px; border-radius: 7px; }
+  .btn-icon {
+    padding: 7px;
+    background: transparent;
+    border: 1px solid var(--border-strong);
+    color: var(--text-muted);
+    border-radius: 7px;
+  }
+  .btn-icon:hover { color: var(--text); background: var(--surface-alt); }
+  .btn[disabled] { opacity: 0.5; cursor: not-allowed; }
+  .add-form-submit { display: flex; align-items: flex-end; }
+  .add-form-submit .btn { height: 43px; margin-top: auto; }
+
+  /* ---------- Toolbar / segmented control ---------- */
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .toolbar-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .search-box { position: relative; width: 260px; }
+  .search-box svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--text-faint); }
+  .search-box input {
+    width: 100%;
+    background: var(--surface-alt);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 10px 12px 10px 33px;
+    font-size: 13.5px;
+    color: var(--text);
+  }
+  .search-box input:focus-visible { border-color: var(--brass); outline-offset: 0; }
+
+  .segmented {
+    display: inline-flex;
+    background: var(--surface-alt);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 2px;
+  }
+  .segmented .chip {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    border-radius: 6px;
+    padding: 7px 13px;
+    font-size: 12.5px;
+    font-weight: 600;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .segmented .chip[aria-pressed="true"] { background: var(--brass); color: var(--brass-contrast); }
+
+  .result-count { font-family: var(--font-mono); font-size: 12px; color: var(--text-faint); }
+
+  /* ---------- Roster (ledger) ---------- */
+  .table-scroll { overflow-x: auto; margin: 0 -4px; }
+  table.roster { width: 100%; border-collapse: collapse; min-width: 640px; }
+  table.roster th {
+    text-align: left;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+    padding: 0 12px 11px;
+    border-bottom: 1px solid var(--border);
+  }
+  table.roster td { padding: 13px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; font-size: 14px; }
+  table.roster tbody tr:nth-child(even) { background: var(--surface-alt); }
+  table.roster tr:last-child td { border-bottom: none; }
+  table.roster tbody tr { position: relative; animation: row-in 200ms ease-out; }
+  @keyframes row-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+  table.roster tbody tr.is-present td:first-child { box-shadow: inset 3px 0 0 var(--present); }
+  table.roster tbody tr.is-absent td:first-child { box-shadow: inset 3px 0 0 var(--pending); }
+
+  .name-cell strong { display: block; font-weight: 600; }
+  .name-cell .meta { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-faint); margin-top: 2px; }
+  .student-no { font-family: var(--font-mono); font-size: 13px; color: var(--text-muted); }
+
+  .status-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px;
+    font-size: 12px; font-weight: 700;
+    transition: box-shadow 0.3s ease;
+  }
+  .status-badge svg { width: 12px; height: 12px; }
+  .status-badge--present { background: var(--present-soft); color: var(--present); }
+  .status-badge--absent { background: var(--pending-soft); color: var(--pending); }
+  .just-toggled .status-badge { animation: badge-pulse 700ms ease-out; }
+  @keyframes badge-pulse {
+    0% { box-shadow: 0 0 0 0 currentColor; }
+    40% { box-shadow: 0 0 0 5px transparent; }
+    100% { box-shadow: 0 0 0 0 transparent; }
+  }
+
+  .actions-cell { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+  .row-edit-input {
+    width: 100%; background: var(--surface-alt); border: 1px solid var(--border-strong);
+    border-radius: 7px; padding: 8px 9px; font-size: 13.5px; color: var(--text);
+  }
+  .row-edit-input.student { font-family: var(--font-mono); }
+  .row-edit-error { font-size: 11.5px; color: var(--danger); margin-top: 4px; }
+
+  .empty-state { text-align: center; padding: 48px 20px; color: var(--text-muted); }
+  .empty-state svg { width: 32px; height: 32px; color: var(--text-faint); margin-bottom: 12px; }
+  .empty-state p { margin: 0; font-size: 14.5px; font-family: var(--font-serif); }
+  .empty-state strong { color: var(--text); font-weight: 600; }
+
+  /* ---------- Danger zone ---------- */
+  .danger-zone { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .danger-zone p { margin: 0; font-size: 13px; color: var(--text-muted); max-width: 50ch; }
+
+  /* ---------- Toasts ---------- */
+  .toast-region { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 60; max-width: 320px; }
+  .toast {
+    background: var(--ink-800); color: var(--text); border: 1px solid var(--border-strong);
+    border-radius: 10px; padding: 12px 14px; font-size: 13.5px;
+    box-shadow: var(--shadow-panel); display: flex; align-items: flex-start; gap: 8px;
+    animation: toast-in 0.18s ease-out;
+  }
+  [data-theme="light"] .toast { background: var(--ink-900); color: var(--text); }
+  .toast svg { width: 15px; height: 15px; flex-shrink: 0; margin-top: 1px; }
+  .toast--error { border-color: var(--danger); color: var(--danger); }
+  .toast--success { border-color: var(--present); color: var(--present); }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* ---------- Modal ---------- */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(6,6,8,0.6); display: flex; align-items: center; justify-content: center; z-index: 70; padding: 20px; }
+  .modal { background: var(--surface); border: 1px solid var(--border-strong); border-radius: 14px; box-shadow: var(--shadow-panel); padding: 24px; max-width: 380px; width: 100%; }
+  .modal h3 { margin: 0 0 8px; font-family: var(--font-serif); font-size: 18px; font-weight: 500; }
+  .modal p { margin: 0 0 18px; font-size: 13.5px; color: var(--text-muted); }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+  footer.app-footer { margin-top: 32px; text-align: center; font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.03em; color: var(--text-faint); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .flap-cell.is-flipping .flap-face { animation: none !important; }
+    table.roster tbody tr { animation: none !important; }
+    .just-toggled .status-badge { animation: none !important; }
+    .toast { animation: none !important; }
+  }
+
+  @media (max-width: 760px) {
+    .board { grid-template-columns: repeat(2, 1fr); row-gap: 22px; }
+    .flap-cell { width: 26px; height: 38px; }
+    .flap-face { font-size: 19px; }
+    .add-form { grid-template-columns: 1fr; }
+    .add-form-submit .btn { width: 100%; justify-content: center; }
+    .toolbar { flex-direction: column; align-items: stretch; }
+    .search-box { width: 100%; }
+    .danger-zone { flex-direction: column; align-items: stretch; text-align: left; }
+  }
+</style>
+</head>
+<body>
+
+<div class="shell">
+
+  <header class="app-header">
+    <div>
+      <p class="brand-kicker">GUILD SA · Buildathon 01 · Live Manifest</p>
+      <h1>Attendance Register</h1>
+      <p>Every name below is a builder in the room, or one we're still waiting on.</p>
+    </div>
+    <button type="button" id="theme-toggle" class="toggle-switch" aria-pressed="true" aria-label="Toggle light and dark mode">
+      <span class="toggle-switch-track"><span class="toggle-switch-thumb"></span></span>
+      <span class="toggle-switch-label" id="theme-label">Dark</span>
+    </button>
+  </header>
+
+  <!-- ============ SPLIT-FLAP BOARD ============ -->
+  <section class="board-frame" aria-label="Attendance summary">
+    <span class="board-rivet board-rivet--tl" aria-hidden="true"></span>
+    <span class="board-rivet board-rivet--tr" aria-hidden="true"></span>
+    <span class="board-rivet board-rivet--bl" aria-hidden="true"></span>
+    <span class="board-rivet board-rivet--br" aria-hidden="true"></span>
+    <div class="board">
+      <div class="board-col board-col--registered">
+        <div class="flap-row" id="flap-registered"></div>
+        <p class="board-caption">Registered</p>
+      </div>
+      <div class="board-col board-col--present">
+        <div class="flap-row" id="flap-present"></div>
+        <p class="board-caption">Present</p>
+      </div>
+      <div class="board-col board-col--absent">
+        <div class="flap-row" id="flap-absent"></div>
+        <p class="board-caption">Not checked in</p>
+      </div>
+      <div class="board-col board-col--rate">
+        <div class="flap-row" id="flap-rate"></div>
+        <p class="board-caption">Attendance</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ ADD ATTENDEE ============ -->
+  <section class="panel" aria-labelledby="add-heading">
+    <h2 id="add-heading" class="panel-title">Add an attendee</h2>
+    <form id="add-form" class="add-form" novalidate>
+      <div class="field">
+        <label for="name-input">Full name</label>
+        <input type="text" id="name-input" name="name" placeholder="e.g. Gontse Makola" autocomplete="off">
+        <span class="field-error" id="name-error" aria-live="polite"></span>
+      </div>
+      <div class="field">
+        <label for="student-number-input">Student number</label>
+        <input type="text" id="student-number-input" name="studentNumber" placeholder="e.g. ST2024118" autocomplete="off">
+        <span class="field-error" id="student-number-error" aria-live="polite"></span>
+      </div>
+      <div class="add-form-submit">
+        <button type="submit" class="btn btn-primary">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>
+          Add attendee
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <!-- ============ TOOLBAR ============ -->
+  <section class="panel toolbar" aria-label="Search and filter">
+    <div class="toolbar-left">
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <label for="search-input" class="visually-hidden">Search attendees</label>
+        <input type="search" id="search-input" placeholder="Search by name or student number">
+      </div>
+      <div class="segmented" role="group" aria-label="Filter by status">
+        <button type="button" class="chip" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" class="chip" data-filter="present" aria-pressed="false">Present</button>
+        <button type="button" class="chip" data-filter="absent" aria-pressed="false">Not checked in</button>
+      </div>
+    </div>
+    <span id="result-count" class="result-count" aria-live="polite"></span>
+  </section>
+
+  <!-- ============ ROSTER ============ -->
+  <section class="panel" aria-labelledby="roster-heading">
+    <h2 id="roster-heading" class="panel-title">The manifest</h2>
+    <div id="roster-container"></div>
+  </section>
+
+  <!-- ============ DANGER ZONE ============ -->
+  <section class="panel danger-zone">
+    <p><strong>Reset all data.</strong> Permanently clears every attendee record stored in this browser. This cannot be undone.</p>
+    <button type="button" id="reset-btn" class="btn btn-danger-outline btn-sm">Reset register</button>
+  </section>
+
+  <footer class="app-footer">
+    Kept entirely in this browser — nothing leaves this tab. Built for the GUILD SA Buildathon 01 qualification challenge.
+  </footer>
+
+</div>
+
+<div class="toast-region" id="toast-region" aria-live="polite" role="status"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ============================================================
+     CONSTANTS
+     ============================================================ */
+  const STORAGE_KEY = 'guildsa.attendanceRegister.v1';
+  const THEME_KEY = 'guildsa.theme';
+  const MIN_NAME_LENGTH = 2;
+  const MIN_STUDENT_NUMBER_LENGTH = 3;
+
+  /* ============================================================
+     DOMAIN ERRORS
+     ============================================================ */
+  class ValidationError extends Error {
+    constructor(field, message) {
+      super(message);
+      this.name = 'ValidationError';
+      this.field = field;
+    }
+  }
+
+  class DuplicateStudentNumberError extends Error {
+    constructor(studentNumber, existingName) {
+      super(`Student number "${studentNumber}" is already registered to ${existingName}.`);
+      this.name = 'DuplicateStudentNumberError';
+      this.field = 'studentNumber';
+    }
+  }
+
+  /* ============================================================
+     STORE — persistence boundary. The only code touching storage.
+     ============================================================ */
+  const Store = {
+    loadAttendees() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (err) {
+        console.error('Failed to read attendance data from storage:', err);
+        return [];
+      }
+    },
+    saveAttendees(attendees) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(attendees));
+        return true;
+      } catch (err) {
+        console.error('Failed to persist attendance data:', err);
+        return false;
+      }
+    },
+    clearAttendees() { localStorage.removeItem(STORAGE_KEY); },
+    loadTheme() { return localStorage.getItem(THEME_KEY) || 'dark'; },
+    saveTheme(theme) { localStorage.setItem(THEME_KEY, theme); }
+  };
+
+  /* ============================================================
+     REGISTER — domain / state layer. Unchanged business rules.
+     ============================================================ */
+  const Register = (function () {
+    let attendees = [];
+
+    function generateId() {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        return window.crypto.randomUUID();
+      }
+      return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
+    }
+
+    function normalizeStudentNumber(rawValue) {
+      return String(rawValue || '').trim().toUpperCase();
+    }
+
+    function normalizeName(rawValue) {
+      return String(rawValue || '').trim().replace(/\s+/g, ' ');
+    }
+
+    function validateAttendeeInput(name, studentNumber) {
+      const cleanName = normalizeName(name);
+      const cleanStudentNumber = normalizeStudentNumber(studentNumber);
+
+      if (cleanName.length < MIN_NAME_LENGTH) {
+        throw new ValidationError('name', `Name must be at least ${MIN_NAME_LENGTH} characters.`);
+      }
+      if (cleanStudentNumber.length < MIN_STUDENT_NUMBER_LENGTH) {
+        throw new ValidationError('studentNumber', `Student number must be at least ${MIN_STUDENT_NUMBER_LENGTH} characters.`);
+      }
+      return { name: cleanName, studentNumber: cleanStudentNumber };
+    }
+
+    function findByStudentNumber(studentNumber, excludeId) {
+      const normalized = normalizeStudentNumber(studentNumber);
+      return attendees.find((a) => a.studentNumber === normalized && a.id !== excludeId) || null;
+    }
+
+    function assertNotDuplicate(studentNumber, excludeId) {
+      const existing = findByStudentNumber(studentNumber, excludeId);
+      if (existing) {
+        throw new DuplicateStudentNumberError(normalizeStudentNumber(studentNumber), existing.name);
+      }
+    }
+
+    function persist() { Store.saveAttendees(attendees); }
+
+    return {
+      init() { attendees = Store.loadAttendees(); },
+      getAll() { return attendees.slice(); },
+
+      add(name, studentNumber) {
+        const clean = validateAttendeeInput(name, studentNumber);
+        assertNotDuplicate(clean.studentNumber, null);
+        const attendee = {
+          id: generateId(),
+          name: clean.name,
+          studentNumber: clean.studentNumber,
+          addedAt: new Date().toISOString(),
+          present: false,
+          checkedInAt: null
+        };
+        attendees.push(attendee);
+        persist();
+        return attendee;
+      },
+
+      update(id, name, studentNumber) {
+        const attendee = attendees.find((a) => a.id === id);
+        if (!attendee) throw new Error(`Attendee ${id} not found.`);
+        const clean = validateAttendeeInput(name, studentNumber);
+        assertNotDuplicate(clean.studentNumber, id);
+        attendee.name = clean.name;
+        attendee.studentNumber = clean.studentNumber;
+        persist();
+        return attendee;
+      },
+
+      remove(id) {
+        attendees = attendees.filter((a) => a.id !== id);
+        persist();
+      },
+
+      setPresence(id, isPresent) {
+        const attendee = attendees.find((a) => a.id === id);
+        if (!attendee) throw new Error(`Attendee ${id} not found.`);
+        attendee.present = isPresent;
+        attendee.checkedInAt = isPresent ? new Date().toISOString() : null;
+        persist();
+        return attendee;
+      },
+
+      resetAll() {
+        attendees = [];
+        Store.clearAttendees();
+      },
+
+      stats() {
+        const registered = attendees.length;
+        const present = attendees.filter((a) => a.present).length;
+        const absent = registered - present;
+        const percentage = registered === 0 ? 0 : Math.round((present / registered) * 1000) / 10;
+        return { registered, present, absent, percentage };
+      },
+
+      search(query, filter) {
+        const normalizedQuery = String(query || '').trim().toLowerCase();
+        return attendees.filter((a) => {
+          const matchesFilter = filter === 'present' ? a.present : filter === 'absent' ? !a.present : true;
+          if (!matchesFilter) return false;
+          if (!normalizedQuery) return true;
+          return (
+            a.name.toLowerCase().includes(normalizedQuery) ||
+            a.studentNumber.toLowerCase().includes(normalizedQuery)
+          );
+        });
+      }
+    };
+  })();
+
+  /* ============================================================
+     FLAPBOARD — the signature UI element. Renders a string as a
+     row of split-flap tiles and animates only the characters that
+     actually changed between renders (a real diff, not a full
+     re-flip), so "31 -> 32" only flips the last digit.
+     ============================================================ */
+  const FlapBoard = (function () {
+    const lastRendered = {};
+
+    function prefersReducedMotion() {
+      return typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+
+    function buildCell() {
+      const cell = document.createElement('div');
+      cell.className = 'flap-cell';
+      const face = document.createElement('span');
+      face.className = 'flap-face';
+      cell.appendChild(face);
+      return cell;
+    }
+
+    function ensureCellCount(rowEl, count) {
+      while (rowEl.children.length < count) rowEl.appendChild(buildCell());
+      while (rowEl.children.length > count) rowEl.removeChild(rowEl.lastChild);
+    }
+
+    return {
+      /**
+       * Renders `value` (coerced to a string) into the flap row at rowId,
+       * animating only characters that differ from the previous render.
+       */
+      update(rowId, value) {
+        const rowEl = document.getElementById(rowId);
+        if (!rowEl) return;
+
+        const nextChars = String(value).split('');
+        const prevValue = lastRendered[rowId];
+        const reduceMotion = prefersReducedMotion();
+
+        ensureCellCount(rowEl, nextChars.length);
+
+        Array.from(rowEl.children).forEach((cell, i) => {
+          const face = cell.querySelector('.flap-face');
+          const nextChar = nextChars[i];
+          const prevChar = prevValue ? prevValue[i] : undefined;
+
+          if (nextChar === prevChar) return;
+
+          if (reduceMotion || prevChar === undefined) {
+            face.textContent = nextChar;
+            return;
+          }
+
+          cell.classList.add('is-flipping');
+          // Swap the glyph at the animation's midpoint (the keyframe holds at
+          // rotateX(-92deg) between 48%-52% of 320ms), then clear the class
+          // once the flip finishes. The extra timeout is a safety net in case
+          // `animationend` never fires (e.g. the tab was backgrounded).
+          setTimeout(() => { face.textContent = nextChar; }, 150);
+          const clearTimer = setTimeout(() => { cell.classList.remove('is-flipping'); }, 340);
+          cell.addEventListener('animationend', function onEnd() {
+            cell.classList.remove('is-flipping');
+            clearTimeout(clearTimer);
+            cell.removeEventListener('animationend', onEnd);
+          });
+        });
+
+        lastRendered[rowId] = nextChars;
+      }
+    };
+  })();
+
+  /* ============================================================
+     UI — rendering and DOM event wiring.
+     ============================================================ */
+  const UI = (function () {
+    let editingId = null;
+    let currentFilter = 'all';
+    let currentQuery = '';
+    let lastToggledId = null;
+
+    const els = {};
+
+    function cacheElements() {
+      els.addForm = document.getElementById('add-form');
+      els.nameInput = document.getElementById('name-input');
+      els.studentNumberInput = document.getElementById('student-number-input');
+      els.nameError = document.getElementById('name-error');
+      els.studentNumberError = document.getElementById('student-number-error');
+
+      els.searchInput = document.getElementById('search-input');
+      els.filterChips = Array.from(document.querySelectorAll('.chip'));
+      els.resultCount = document.getElementById('result-count');
+
+      els.rosterContainer = document.getElementById('roster-container');
+      els.resetBtn = document.getElementById('reset-btn');
+
+      els.toastRegion = document.getElementById('toast-region');
+
+      els.themeToggle = document.getElementById('theme-toggle');
+      els.themeLabel = document.getElementById('theme-label');
+    }
+
+    const ICONS = {
+      check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg>',
+      clockCheck: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>',
+      hourglass: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 3h12M6 21h12M7 3c0 5 5 5 5 9s-5 4-5 9M17 3c0 5-5 5-5 9s5 4 5 9"/></svg>',
+      pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+      trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m-9 0 1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14"/></svg>',
+      warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a1.5 1.5 0 0 0 1.3 2.2h17.8a1.5 1.5 0 0 0 1.3-2.2L13.7 3.9a1.5 1.5 0 0 0-2.6 0Z"/></svg>',
+      inbox: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l2 3h6l2-3h4"/><path d="M5 12 3 5h18l-2 7"/><path d="M3 12v6a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-6"/></svg>'
+    };
+
+    function renderStats() {
+      const { registered, present, absent, percentage } = Register.stats();
+      FlapBoard.update('flap-registered', String(registered));
+      FlapBoard.update('flap-present', String(present));
+      FlapBoard.update('flap-absent', String(absent));
+      FlapBoard.update('flap-rate', `${percentage}%`);
+    }
+
+    function formatTime(isoString) {
+      if (!isoString) return '—';
+      const date = new Date(isoString);
+      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function buildStatusBadge(isPresent) {
+      const badge = document.createElement('span');
+      badge.className = 'status-badge ' + (isPresent ? 'status-badge--present' : 'status-badge--absent');
+      badge.innerHTML = (isPresent ? ICONS.check : ICONS.hourglass);
+      const label = document.createElement('span');
+      label.textContent = isPresent ? 'Present' : 'Not checked in';
+      badge.appendChild(label);
+      return badge;
+    }
+
+    function buildReadRow(attendee) {
+      const tr = document.createElement('tr');
+      tr.className = attendee.present ? 'is-present' : 'is-absent';
+      if (attendee.id === lastToggledId) tr.classList.add('just-toggled');
+
+      const nameTd = document.createElement('td');
+      nameTd.className = 'name-cell';
+      const strong = document.createElement('strong');
+      strong.textContent = attendee.name;
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = `Added ${formatTime(attendee.addedAt)}`;
+      nameTd.appendChild(strong);
+      nameTd.appendChild(meta);
+
+      const numberTd = document.createElement('td');
+      numberTd.className = 'student-no';
+      numberTd.textContent = attendee.studentNumber;
+
+      const statusTd = document.createElement('td');
+      statusTd.appendChild(buildStatusBadge(attendee.present));
+
+      const checkedInTd = document.createElement('td');
+      checkedInTd.textContent = formatTime(attendee.checkedInAt);
+
+      const actionsTd = document.createElement('td');
+      actionsTd.className = 'actions-cell';
+
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'btn btn-sm ' + (attendee.present ? 'btn-ghost' : 'btn-primary');
+      toggleBtn.innerHTML = attendee.present ? ICONS.clockCheck + ' Check out' : ICONS.check + ' Check in';
+      toggleBtn.addEventListener('click', () => handleTogglePresence(attendee.id, !attendee.present));
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'btn-icon';
+      editBtn.setAttribute('aria-label', `Edit ${attendee.name}`);
+      editBtn.innerHTML = ICONS.pencil;
+      editBtn.addEventListener('click', () => { editingId = attendee.id; renderRoster(); });
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'btn-icon';
+      removeBtn.setAttribute('aria-label', `Remove ${attendee.name}`);
+      removeBtn.innerHTML = ICONS.trash;
+      removeBtn.addEventListener('click', () => handleRemove(attendee));
+
+      actionsTd.append(toggleBtn, editBtn, removeBtn);
+      tr.append(nameTd, numberTd, statusTd, checkedInTd, actionsTd);
+      return tr;
+    }
+
+    function buildEditRow(attendee) {
+      const tr = document.createElement('tr');
+
+      const nameTd = document.createElement('td');
+      const nameInput = document.createElement('input');
+      nameInput.className = 'row-edit-input';
+      nameInput.value = attendee.name;
+      nameInput.setAttribute('aria-label', 'Edit name');
+      const nameErr = document.createElement('div');
+      nameErr.className = 'row-edit-error';
+      nameTd.append(nameInput, nameErr);
+
+      const numberTd = document.createElement('td');
+      const numberInput = document.createElement('input');
+      numberInput.className = 'row-edit-input student';
+      numberInput.value = attendee.studentNumber;
+      numberInput.setAttribute('aria-label', 'Edit student number');
+      const numberErr = document.createElement('div');
+      numberErr.className = 'row-edit-error';
+      numberTd.append(numberInput, numberErr);
+
+      const statusTd = document.createElement('td');
+      statusTd.appendChild(buildStatusBadge(attendee.present));
+
+      const checkedInTd = document.createElement('td');
+      checkedInTd.textContent = formatTime(attendee.checkedInAt);
+
+      const actionsTd = document.createElement('td');
+      actionsTd.className = 'actions-cell';
+
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'btn btn-sm btn-primary';
+      saveBtn.textContent = 'Save';
+      saveBtn.addEventListener('click', () => {
+        nameErr.textContent = '';
+        numberErr.textContent = '';
+        try {
+          Register.update(attendee.id, nameInput.value, numberInput.value);
+          editingId = null;
+          renderRoster();
+          renderStats();
+          showToast(`Saved changes for ${nameInput.value.trim()}.`, 'success');
+        } catch (err) {
+          if (err instanceof ValidationError && err.field === 'name') {
+            nameErr.textContent = err.message;
+          } else if (err instanceof ValidationError || err instanceof DuplicateStudentNumberError) {
+            numberErr.textContent = err.message;
+          } else {
+            showToast('Could not save changes. Please try again.', 'error');
+            console.error(err);
+          }
+        }
+      });
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn btn-sm btn-ghost';
+      cancelBtn.textContent = 'Cancel';
+      cancelBtn.addEventListener('click', () => { editingId = null; renderRoster(); });
+
+      actionsTd.append(saveBtn, cancelBtn);
+      tr.append(nameTd, numberTd, statusTd, checkedInTd, actionsTd);
+
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => nameInput.focus());
+      }
+      return tr;
+    }
+
+    function escapeForDisplay(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    function renderEmptyState(hasAnyAttendees) {
+      const wrap = document.createElement('div');
+      wrap.className = 'empty-state';
+      if (hasAnyAttendees) {
+        wrap.innerHTML = `${ICONS.inbox}<p>No one on the manifest matches <strong>"${escapeForDisplay(currentQuery)}"</strong>.</p>`;
+      } else {
+        wrap.innerHTML = `${ICONS.inbox}<p>The manifest is empty. <strong>Add the first name above</strong> to open the register.</p>`;
+      }
+      return wrap;
+    }
+
+    function renderRoster() {
+      const all = Register.getAll();
+      const filtered = Register.search(currentQuery, currentFilter);
+
+      els.resultCount.textContent = all.length ? `${filtered.length} / ${all.length}` : '';
+      els.rosterContainer.innerHTML = '';
+
+      if (filtered.length === 0) {
+        els.rosterContainer.appendChild(renderEmptyState(all.length > 0));
+        return;
+      }
+
+      const scrollWrap = document.createElement('div');
+      scrollWrap.className = 'table-scroll';
+
+      const table = document.createElement('table');
+      table.className = 'roster';
+      table.innerHTML = `
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Student No.</th>
+            <th scope="col">Status</th>
+            <th scope="col">Checked in</th>
+            <th scope="col" style="text-align:right;">Actions</th>
+          </tr>
+        </thead>
+      `;
+
+      const tbody = document.createElement('tbody');
+      filtered
+        .slice()
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .forEach((attendee) => {
+          tbody.appendChild(attendee.id === editingId ? buildEditRow(attendee) : buildReadRow(attendee));
+        });
+
+      table.appendChild(tbody);
+      scrollWrap.appendChild(table);
+      els.rosterContainer.appendChild(scrollWrap);
+    }
+
+    function showToast(message, type) {
+      const toast = document.createElement('div');
+      toast.className = 'toast' + (type === 'error' ? ' toast--error' : type === 'success' ? ' toast--success' : '');
+      toast.innerHTML = (type === 'error' ? ICONS.warn : ICONS.check);
+      const span = document.createElement('span');
+      span.textContent = message;
+      toast.appendChild(span);
+      els.toastRegion.appendChild(toast);
+      setTimeout(() => toast.remove(), 3600);
+    }
+
+    function confirmDestructiveAction(title, description) {
+      return new Promise((resolve) => {
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.innerHTML = `
+          <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="modal-title">
+            <h3 id="modal-title"></h3>
+            <p id="modal-desc"></p>
+            <div class="modal-actions">
+              <button type="button" class="btn btn-ghost btn-sm" data-action="cancel">Cancel</button>
+              <button type="button" class="btn btn-danger btn-sm" data-action="confirm">Reset everything</button>
+            </div>
+          </div>
+        `;
+        overlay.querySelector('#modal-title').textContent = title;
+        overlay.querySelector('#modal-desc').textContent = description;
+
+        function close(result) {
+          overlay.remove();
+          document.removeEventListener('keydown', onKeydown);
+          resolve(result);
+        }
+        function onKeydown(e) { if (e.key === 'Escape') close(false); }
+
+        overlay.querySelector('[data-action="cancel"]').addEventListener('click', () => close(false));
+        overlay.querySelector('[data-action="confirm"]').addEventListener('click', () => close(true));
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) close(false); });
+        document.addEventListener('keydown', onKeydown);
+
+        document.body.appendChild(overlay);
+        overlay.querySelector('[data-action="cancel"]').focus();
+      });
+    }
+
+    function handleAddSubmit(event) {
+      event.preventDefault();
+      els.nameError.textContent = '';
+      els.studentNumberError.textContent = '';
+      els.nameInput.classList.remove('has-error');
+      els.studentNumberInput.classList.remove('has-error');
+
+      try {
+        const attendee = Register.add(els.nameInput.value, els.studentNumberInput.value);
+        els.addForm.reset();
+        els.nameInput.focus();
+        renderStats();
+        renderRoster();
+        showToast(`Added ${attendee.name} to the register.`, 'success');
+      } catch (err) {
+        if (err instanceof ValidationError) {
+          const targetInput = err.field === 'name' ? els.nameInput : els.studentNumberInput;
+          const targetError = err.field === 'name' ? els.nameError : els.studentNumberError;
+          targetInput.classList.add('has-error');
+          targetError.textContent = err.message;
+          targetInput.focus();
+        } else if (err instanceof DuplicateStudentNumberError) {
+          els.studentNumberInput.classList.add('has-error');
+          els.studentNumberError.textContent = err.message;
+          els.studentNumberInput.focus();
+        } else {
+          showToast('Something went wrong while adding this attendee.', 'error');
+          console.error(err);
+        }
+      }
+    }
+
+    function handleTogglePresence(id, nextPresent) {
+      try {
+        const attendee = Register.setPresence(id, nextPresent);
+        lastToggledId = id;
+        renderStats();
+        renderRoster();
+        lastToggledId = null;
+        showToast(nextPresent ? `${attendee.name} checked in.` : `${attendee.name} marked as not checked in.`, 'success');
+      } catch (err) {
+        showToast('Could not update attendance status.', 'error');
+        console.error(err);
+      }
+    }
+
+    function handleRemove(attendee) {
+      confirmDestructiveAction(
+        `Remove ${attendee.name}?`,
+        `This deletes their record (${attendee.studentNumber}) from the register. This cannot be undone.`
+      ).then((confirmed) => {
+        if (!confirmed) return;
+        Register.remove(attendee.id);
+        if (editingId === attendee.id) editingId = null;
+        renderStats();
+        renderRoster();
+        showToast(`${attendee.name} was removed.`, 'success');
+      });
+    }
+
+    function handleReset() {
+      confirmDestructiveAction(
+        'Reset the entire register?',
+        'Every attendee and every check-in record in this browser will be permanently deleted.'
+      ).then((confirmed) => {
+        if (!confirmed) return;
+        Register.resetAll();
+        editingId = null;
+        currentQuery = '';
+        currentFilter = 'all';
+        els.searchInput.value = '';
+        setActiveFilterChip('all');
+        renderStats();
+        renderRoster();
+        showToast('The register has been reset.', 'success');
+      });
+    }
+
+    function setActiveFilterChip(filter) {
+      els.filterChips.forEach((chip) => chip.setAttribute('aria-pressed', String(chip.dataset.filter === filter)));
+    }
+
+    function handleSearchInput(event) {
+      currentQuery = event.target.value;
+      renderRoster();
+    }
+
+    function handleFilterClick(event) {
+      const chip = event.currentTarget;
+      currentFilter = chip.dataset.filter;
+      setActiveFilterChip(currentFilter);
+      renderRoster();
+    }
+
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      els.themeToggle.setAttribute('aria-pressed', String(theme === 'dark'));
+      els.themeLabel.textContent = theme === 'dark' ? 'Dark' : 'Light';
+    }
+
+    function handleThemeToggle() {
+      const current = document.documentElement.getAttribute('data-theme');
+      const next = current === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+      Store.saveTheme(next);
+    }
+
+    function bindEvents() {
+      els.addForm.addEventListener('submit', handleAddSubmit);
+      els.searchInput.addEventListener('input', handleSearchInput);
+      els.filterChips.forEach((chip) => chip.addEventListener('click', handleFilterClick));
+      els.resetBtn.addEventListener('click', handleReset);
+      els.themeToggle.addEventListener('click', handleThemeToggle);
+    }
+
+    return {
+      init() {
+        cacheElements();
+        bindEvents();
+        applyTheme(Store.loadTheme());
+        renderStats();
+        renderRoster();
+      }
+    };
+  })();
+
+  document.addEventListener('DOMContentLoaded', () => {
+    Register.init();
+    UI.init();
+  });
+})();
+</script>
+</body>
+</html>
